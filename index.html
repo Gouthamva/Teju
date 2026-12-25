@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>For You</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #000;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+      padding: 16px;
+    }
+
+    canvas {
+      max-width: 100%;
+      max-height: 82vh;
+      display: block;
+      box-shadow: 0 0 30px rgba(255, 255, 255, 0.08);
+    }
+
+    .controls {
+      margin-top: 18px;
+      display: flex;
+      gap: 12px;
+      opacity: 0.7;
+      transition: opacity 0.3s;
+    }
+
+    .controls:hover {
+      opacity: 1;
+    }
+
+    button {
+      background: transparent;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="canvas"></canvas>
+
+  <div class="controls">
+    <button id="replayBtn">Replay Animation</button>
+  </div>
+
+  <script>
+    // --- Settings ---
+    const IMAGE_SRC = "photo.jpg"; // Make sure your photo has this exact name
+    const CANVAS_WIDTH = 600;      // Internal resolution width
+    const LINE_SPACING = 6;        // Space between horizontal lines (smaller = more detail)
+    const DRAW_DELAY_MS = 25;      // Speed in ms per line (lower = faster)
+    const LINE_COLOR = "#ffffff";  // Change to e.g. "#00ffcc" or "#ff99cc" for a tinted glow
+
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const replayBtn = document.getElementById("replayBtn");
+
+    let imageData = null;
+    let canvasHeight = 0;
+    let currentY = 0;
+    let timer = null;
+
+    const img = new Image();
+    img.src = IMAGE_SRC;
+
+    img.onload = () => {
+      // Maintain aspect ratio
+      const ratio = CANVAS_WIDTH / img.width;
+      canvasHeight = Math.round(img.height * ratio);
+
+      canvas.width = CANVAS_WIDTH;
+      canvas.height = canvasHeight;
+
+      // Read pixel data from an offscreen canvas
+      const offscreen = document.createElement("canvas");
+      offscreen.width = CANVAS_WIDTH;
+      offscreen.height = canvasHeight;
+      const offCtx = offscreen.getContext("2d");
+      offCtx.drawImage(img, 0, 0, CANVAS_WIDTH, canvasHeight);
+      imageData = offCtx.getImageData(0, 0, CANVAS_WIDTH, canvasHeight).data;
+
+      startAnimation();
+    };
+
+    img.onerror = () => {
+      canvas.width = 500;
+      canvas.height = 120;
+      ctx.fillStyle = "#fff";
+      ctx.font = "16px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`Could not load "${IMAGE_SRC}".`, 250, 50);
+      ctx.fillText("Make sure it is in the same folder as index.html.", 250, 80);
+    };
+
+    function startAnimation() {
+      if (timer) clearTimeout(timer);
+      currentY = 0;
+
+      // Fill background black
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, CANVAS_WIDTH, canvasHeight);
+
+      drawNextLine();
+    }
+
+    function drawNextLine() {
+      if (currentY >= canvasHeight) return;
+
+      ctx.fillStyle = LINE_COLOR;
+
+      for (let x = 0; x < CANVAS_WIDTH; x++) {
+        const index = (currentY * CANVAS_WIDTH + x) * 4;
+        const r = imageData[index];
+        const g = imageData[index + 1];
+        const b = imageData[index + 2];
+
+        // Convert RGB to perceived grayscale brightness (0–255)
+        const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
+
+        // Map brightness to vertical thickness of the scanline
+        const thickness = (brightness / 255) * (LINE_SPACING - 1);
+
+        if (thickness > 0.2) {
+          ctx.fillRect(x, currentY - thickness / 2, 1, thickness);
+        }
+      }
+
+      currentY += LINE_SPACING;
+      timer = setTimeout(drawNextLine, DRAW_DELAY_MS);
+    }
+
+    replayBtn.addEventListener("click", startAnimation);
+  </script>
+
+</body>
+</html>
