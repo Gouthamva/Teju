@@ -26,25 +26,41 @@
 
     canvas {
       max-width: 100%;
-      max-height: 82vh;
+      max-height: 78vh;
       border-radius: 6px;
       background: #050505;
       box-shadow: 0 0 30px rgba(255, 255, 255, 0.06);
     }
 
     .controls {
-      margin-top: 18px;
+      margin-top: 16px;
       display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
       justify-content: center;
+      font-size: 13px;
+      color: #ccc;
+    }
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    input[type="range"] {
+      width: 90px;
+      accent-color: #ff8fb1;
     }
 
     button {
       background: transparent;
       color: #fff;
       border: 1px solid rgba(255, 255, 255, 0.4);
-      padding: 8px 22px;
+      padding: 7px 16px;
       border-radius: 20px;
-      font-size: 14px;
+      font-size: 13px;
       cursor: pointer;
       transition: all 0.2s;
     }
@@ -60,22 +76,34 @@
   <canvas id="canvas"></canvas>
 
   <div class="controls">
+    <label>Brightness
+      <input type="range" id="brightness" min="0.7" max="2.0" step="0.05" value="1.25">
+    </label>
+    <label>Contrast
+      <input type="range" id="contrast" min="0.8" max="2.2" step="0.05" value="1.35">
+    </label>
+    <label>Detail
+      <input type="range" id="cols" min="100" max="220" step="10" value="160">
+    </label>
+    <button id="modeBtn">Mode: Color</button>
     <button id="replayBtn">Replay</button>
   </div>
 
   <script>
     const IMAGE_SRC = "IMG_7054.jpeg";
     const PHRASE = "LOVEYOUTEJU";
-    const COLS = 140;
-    const BRIGHTNESS = 1.45;
-    const CONTRAST = 1.65;
-    const COLOR_MODE = false; // B&W
-    const ROW_DELAY_MS = 12;
+    const ROW_DELAY_MS = 12; // Animation speed
 
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
+
+    const brightnessEl = document.getElementById("brightness");
+    const contrastEl = document.getElementById("contrast");
+    const colsEl = document.getElementById("cols");
+    const modeBtn = document.getElementById("modeBtn");
     const replayBtn = document.getElementById("replayBtn");
 
+    let colorMode = true; // true = natural color letters, false = white glowing letters
     let timer = null;
 
     const img = new Image();
@@ -89,26 +117,33 @@
       if (!img.complete || img.naturalWidth === 0) return;
       if (timer) clearTimeout(timer);
 
+      const cols = parseInt(colsEl.value, 10);
+      const brightness = parseFloat(brightnessEl.value);
+      const contrast = parseFloat(contrastEl.value);
+
+      // Character cell size (high-res crisp rendering)
       const cellW = 7;
       const cellH = 9;
 
+      // Focus slightly tighter on her portrait (crop out empty wall left/bottom)
       const sx = img.naturalWidth * 0.18;
       const sy = img.naturalHeight * 0.02;
       const sw = img.naturalWidth * 0.80;
       const sh = img.naturalHeight * 0.85;
 
       const aspect = sh / sw;
-      const rows = Math.round((COLS * aspect * cellW) / cellH);
+      const rows = Math.round((cols * aspect * cellW) / cellH);
 
       canvas.width = cols * cellW;
       canvas.height = rows * cellH;
 
+      // Read pixel data from cropped region
       const off = document.createElement("canvas");
-      off.width = COLS;
+      off.width = cols;
       off.height = rows;
       const offCtx = off.getContext("2d");
-      offCtx.drawImage(img, sx, sy, sw, sh, 0, 0, COLS, rows);
-      const data = offCtx.getImageData(0, 0, COLS, rows).data;
+      offCtx.drawImage(img, sx, sy, sw, sh, 0, 0, cols, rows);
+      const data = offCtx.getImageData(0, 0, cols, rows).data;
 
       ctx.fillStyle = "#050505";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -120,24 +155,26 @@
       let charIndex = 0;
 
       function drawRow(y) {
-        for (let x = 0; x < COLS; x++) {
-          const i = (y * COLS + x) * 4;
+        for (let x = 0; x < cols; x++) {
+          const i = (y * cols + x) * 4;
           let r = data[i];
           let g = data[i + 1];
           let b = data[i + 2];
 
-          r = clamp((r - 128) * CONTRAST + 128 * BRIGHTNESS);
-          g = clamp((g - 128) * CONTRAST + 128 * BRIGHTNESS);
-          b = clamp((b - 128) * CONTRAST + 128 * BRIGHTNESS);
+          // Apply brightness & contrast
+          r = clamp((r - 128) * contrast + 128 * brightness);
+          g = clamp((g - 128) * contrast + 128 * brightness);
+          b = clamp((b - 128) * contrast + 128 * brightness);
 
           const ch = PHRASE[charIndex % PHRASE.length];
           charIndex++;
 
-          if (COLOR_MODE) {
+          if (colorMode) {
             ctx.fillStyle = `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
           } else {
-            const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
-            ctx.fillStyle = `rgb(${lum}, ${lum}, ${lum})`;
+            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+            const v = Math.round(lum);
+            ctx.fillStyle = `rgb(${v}, ${v}, ${v})`;
           }
 
           ctx.fillText(ch, x * cellW, y * cellH);
@@ -168,6 +205,16 @@
       ctx.textAlign = "center";
       ctx.fillText(`Could not load "${IMAGE_SRC}".`, 250, 60);
     };
+
+    brightnessEl.addEventListener("input", () => render(false));
+    contrastEl.addEventListener("input", () => render(false));
+    colsEl.addEventListener("input", () => render(false));
+
+    modeBtn.addEventListener("click", () => {
+      colorMode = !colorMode;
+      modeBtn.textContent = colorMode ? "Mode: Color" : "Mode: B&W";
+      render(false);
+    });
 
     replayBtn.addEventListener("click", () => render(true));
   </script>
