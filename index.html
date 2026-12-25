@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>For You</title>
+  <title>Love You Teju</title>
   <style>
     * {
       margin: 0;
@@ -12,35 +12,34 @@
     }
 
     body {
-      background-color: #000;
-      color: #fff;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #050505;
+      color: #ffffff;
+      font-family: "Courier New", Courier, monospace;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       min-height: 100vh;
-      overflow: hidden;
+      overflow-x: hidden;
       padding: 16px;
     }
 
-    canvas {
-      max-width: 100%;
-      max-height: 82vh;
-      display: block;
-      box-shadow: 0 0 30px rgba(255, 255, 255, 0.08);
+    #art {
+      font-size: clamp(4px, 1.05vw, 9px);
+      line-height: 0.95;
+      letter-spacing: 0.5px;
+      white-space: pre;
+      text-align: center;
+      font-weight: bold;
+      user-select: text;
     }
 
     .controls {
-      margin-top: 18px;
+      margin-top: 20px;
       display: flex;
       gap: 12px;
-      opacity: 0.7;
-      transition: opacity 0.3s;
-    }
-
-    .controls:hover {
-      opacity: 1;
+      flex-wrap: wrap;
+      justify-content: center;
     }
 
     button {
@@ -49,7 +48,8 @@
       border: 1px solid rgba(255, 255, 255, 0.4);
       padding: 8px 18px;
       border-radius: 20px;
-      font-size: 14px;
+      font-size: 13px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       cursor: pointer;
       transition: all 0.2s;
     }
@@ -62,99 +62,112 @@
 </head>
 <body>
 
-  <canvas id="canvas"></canvas>
+  <pre id="art">Loading...</pre>
 
   <div class="controls">
     <button id="replayBtn">Replay Animation</button>
+    <button id="copyBtn">Copy Text</button>
   </div>
 
   <script>
     // --- Settings ---
-    const IMAGE_SRC = "IMG_7054.jpeg"; // Make sure your photo has this exact name
-    const CANVAS_WIDTH = 600;      // Internal resolution width
-    const LINE_SPACING = 6;        // Space between horizontal lines (smaller = more detail)
-    const DRAW_DELAY_MS = 25;      // Speed in ms per line (lower = faster)
-    const LINE_COLOR = "#ffffff";  // Change to e.g. "#00ffcc" or "#ff99cc" for a tinted glow
+    const IMAGE_SRC = "IMG_7054.jpeg";
+    const PHRASE = "LOVEYOUTEJU";   // Words used to draw the portrait
+    const COLS = 110;                // Width in characters (higher = more detail)
+    const CONTRAST = 1.45;           // Boosts face contrast
+    const ROW_DELAY_MS = 30;         // Animation speed per row (lower = faster)
+    const TINT_COLOR = "255,255,255"; // White text (try "255,140,180" for soft pink)
 
-    const canvas = document.getElementById("canvas");
-    const ctx = canvas.getContext("2d");
+    const artEl = document.getElementById("art");
     const replayBtn = document.getElementById("replayBtn");
+    const copyBtn = document.getElementById("copyBtn");
 
-    let imageData = null;
-    let canvasHeight = 0;
-    let currentY = 0;
+    let rowHTML = [];
+    let plainLines = [];
     let timer = null;
 
     const img = new Image();
     img.src = IMAGE_SRC;
 
     img.onload = () => {
-      // Maintain aspect ratio
-      const ratio = CANVAS_WIDTH / img.width;
-      canvasHeight = Math.round(img.height * ratio);
+      // Compensate for monospace characters being taller than they are wide
+      const aspect = img.height / img.width;
+      const rows = Math.round(COLS * aspect * 0.55);
 
-      canvas.width = CANVAS_WIDTH;
-      canvas.height = canvasHeight;
+      const off = document.createElement("canvas");
+      off.width = COLS;
+      off.height = rows;
+      const ctx = off.getContext("2d");
+      ctx.drawImage(img, 0, 0, COLS, rows);
 
-      // Read pixel data from an offscreen canvas
-      const offscreen = document.createElement("canvas");
-      offscreen.width = CANVAS_WIDTH;
-      offscreen.height = canvasHeight;
-      const offCtx = offscreen.getContext("2d");
-      offCtx.drawImage(img, 0, 0, CANVAS_WIDTH, canvasHeight);
-      imageData = offCtx.getImageData(0, 0, CANVAS_WIDTH, canvasHeight).data;
+      const data = ctx.getImageData(0, 0, COLS, rows).data;
+      rowHTML = [];
+      plainLines = [];
 
-      startAnimation();
+      let charIndex = 0;
+
+      for (let y = 0; y < rows; y++) {
+        let htmlLine = "";
+        let textLine = "";
+
+        for (let x = 0; x < COLS; x++) {
+          const i = (y * COLS + x) * 4;
+          let gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+
+          // Apply contrast boost
+          gray = (gray - 128) * CONTRAST + 128;
+          gray = Math.max(0, Math.min(255, gray));
+
+          const ch = PHRASE[charIndex % PHRASE.length];
+          charIndex++;
+
+          // Dark areas become dim/invisible, bright areas glow clearly
+          const alpha = (gray / 255).toFixed(2);
+          if (gray < 28) {
+            htmlLine += " ";
+            textLine += " ";
+          } else {
+            htmlLine += `<span style="color:rgba(${TINT_COLOR},${alpha})">${ch}</span>`;
+            textLine += ch;
+          }
+        }
+
+        rowHTML.push(htmlLine);
+        plainLines.push(textLine);
+      }
+
+      animate();
     };
 
     img.onerror = () => {
-      canvas.width = 500;
-      canvas.height = 120;
-      ctx.fillStyle = "#fff";
-      ctx.font = "16px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(`Could not load "${IMAGE_SRC}".`, 250, 50);
-      ctx.fillText("Make sure it is in the same folder as index.html.", 250, 80);
+      artEl.style.fontSize = "14px";
+      artEl.textContent = `Could not load "${IMAGE_SRC}". Make sure it is in the same repo folder.`;
     };
 
-    function startAnimation() {
+    function animate() {
       if (timer) clearTimeout(timer);
-      currentY = 0;
+      artEl.innerHTML = "";
+      let rowIndex = 0;
 
-      // Fill background black
-      ctx.fillStyle = "#000000";
-      ctx.fillRect(0, 0, CANVAS_WIDTH, canvasHeight);
-
-      drawNextLine();
-    }
-
-    function drawNextLine() {
-      if (currentY >= canvasHeight) return;
-
-      ctx.fillStyle = LINE_COLOR;
-
-      for (let x = 0; x < CANVAS_WIDTH; x++) {
-        const index = (currentY * CANVAS_WIDTH + x) * 4;
-        const r = imageData[index];
-        const g = imageData[index + 1];
-        const b = imageData[index + 2];
-
-        // Convert RGB to perceived grayscale brightness (0–255)
-        const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
-
-        // Map brightness to vertical thickness of the scanline
-        const thickness = (brightness / 255) * (LINE_SPACING - 1);
-
-        if (thickness > 0.2) {
-          ctx.fillRect(x, currentY - thickness / 2, 1, thickness);
-        }
+      function nextRow() {
+        if (rowIndex >= rowHTML.length) return;
+        artEl.innerHTML += rowHTML[rowIndex] + "\n";
+        rowIndex++;
+        timer = setTimeout(nextRow, ROW_DELAY_MS);
       }
 
-      currentY += LINE_SPACING;
-      timer = setTimeout(drawNextLine, DRAW_DELAY_MS);
+      nextRow();
     }
 
-    replayBtn.addEventListener("click", startAnimation);
+    replayBtn.addEventListener("click", animate);
+
+    copyBtn.addEventListener("click", () => {
+      navigator.clipboard.writeText(plainLines.join("\n")).then(() => {
+        const original = copyBtn.textContent;
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => (copyBtn.textContent = original), 1500);
+      });
+    });
   </script>
 
 </body>
